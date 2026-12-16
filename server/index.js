@@ -69,12 +69,16 @@ async function latestRun() {
   return (j.workflow_runs && j.workflow_runs[0]) || null;
 }
 
-async function latestApk() {
+async function latestDownloads() {
   const r = await fetch(`${API}/releases/latest`, { headers: ghHeaders() });
   if (!r.ok) return null;
   const j = await r.json();
-  const asset = (j.assets || [])[0];
-  return asset ? { page: j.html_url, download: asset.browser_download_url } : null;
+  const assets = j.assets || [];
+  const find = (ext) => {
+    const a = assets.find((x) => String(x.name).toLowerCase().endsWith(ext));
+    return a ? a.browser_download_url : null;
+  };
+  return { page: j.html_url, apk: find(".apk"), exe: find(".exe") };
 }
 
 const server = http.createServer(async (req, res) => {
@@ -117,9 +121,11 @@ const server = http.createServer(async (req, res) => {
       if (run.conclusion !== "success") {
         return send(res, 200, { state: "failed", conclusion: run.conclusion, run_url: run.html_url });
       }
-      const apk = await latestApk();
-      if (!apk) return send(res, 200, { state: "failed", conclusion: "no_asset", run_url: run.html_url });
-      return send(res, 200, { state: "done", download: apk.download, page: apk.page });
+      const dl = await latestDownloads();
+      if (!dl || (!dl.apk && !dl.exe)) {
+        return send(res, 200, { state: "failed", conclusion: "no_asset", run_url: run.html_url });
+      }
+      return send(res, 200, { state: "done", apk: dl.apk, exe: dl.exe, page: dl.page });
     }
 
     return send(res, 404, { error: "없는 주소입니다." });

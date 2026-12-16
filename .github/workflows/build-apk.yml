@@ -1,4 +1,4 @@
-name: 주소로 APK 만들기
+name: 주소로 APK·EXE 만들기
 
 on:
   workflow_dispatch:
@@ -19,7 +19,7 @@ permissions:
   contents: write
 
 jobs:
-  build:
+  apk:
     runs-on: ubuntu-latest
     env:
       INPUT_URL: ${{ github.event.inputs.url }}
@@ -35,9 +35,10 @@ jobs:
 
       - name: Android SDK 구성요소 설치
         run: |
-          export ANDROID_HOME=${ANDROID_HOME:-/usr/local/lib/android/sdk}
-          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true
-          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-34" "build-tools;34.0.0"
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0"
 
       - uses: gradle/actions/setup-gradle@v4
         with:
@@ -56,12 +57,80 @@ jobs:
       - name: APK 만들기
         run: python3 make_apk.py --url "$INPUT_URL" --name "$INPUT_NAME" $ICON_ARG --out "$GITHUB_WORKSPACE/결과"
 
-      - name: 릴리스로 올리기 (다운로드 링크 생성)
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: APK 파일 이름 정리
+        run: cp "$GITHUB_WORKSPACE"/결과/*.apk "$RUNNER_TEMP/app.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: ${{ runner.temp }}/app.apk
+
+  exe:
+    runs-on: windows-latest
+    env:
+      INPUT_URL: ${{ github.event.inputs.url }}
+      INPUT_NAME: ${{ github.event.inputs.app_name }}
+      INPUT_ICON: ${{ github.event.inputs.icon_b64 }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 준비 (아이콘)
+        shell: bash
         run: |
-          APK=$(ls "$GITHUB_WORKSPACE"/결과/*.apk | head -1)
-          TAG="apk-${GITHUB_RUN_NUMBER}"
-          gh release create "$TAG" "$APK" --title "$INPUT_NAME ($TAG)" --notes "원본 주소: $INPUT_URL"
-          echo "### 다운로드 링크" >> "$GITHUB_STEP_SUMMARY"
-          echo "https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}" >> "$GITHUB_STEP_SUMMARY"
+          python -m pip install -q pillow
+          if [ -n "$INPUT_ICON" ]; then
+            echo "$INPUT_ICON" | base64 -d > icon.png
+            echo "ICON_ARG=--icon icon.png" >> "$GITHUB_ENV"
+          else
+            echo "ICON_ARG=" >> "$GITHUB_ENV"
+          fi
+
+      - name: EXE 만들기
+        shell: bash
+        run: python make_exe.py --url "$INPUT_URL" --name "$INPUT_NAME" $ICON_ARG --out exe-out
+
+      - name: EXE 파일 이름 정리
+        shell: bash
+        run: cp exe-out/*.exe "$RUNNER_TEMP/app.exe"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exe
+          path: ${{ runner.temp }}/app.exe
+
+  release:
+    needs: [apk, exe]
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      INPUT_URL: ${{ github.event.inputs.url }}
+      INPUT_NAME: ${{ github.event.inputs.app_name }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk
+          path: out
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: exe
+          path: out
+
+      - name: 릴리스로 올리기 (다운로드 링크 생성)
+        run: |
+          TAG="build-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" out/app.apk out/app.exe \
+            --title "$INPUT_NAME ($TAG)" \
+            --notes "원본 주소: $INPUT_URL"
+          {
+            echo "### 다운로드"
+            echo "https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}"
+          } >> "$GITHUB_STEP_SUMMARY"
