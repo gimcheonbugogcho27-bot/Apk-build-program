@@ -63,8 +63,10 @@ public class MainActivity extends Activity {
     private TextView tvStatus;
     private ProgressBar progress;
     private Button btnBuild;
-    private Button btnDownload;
-    private String downloadUrl = null;
+    private Button btnDownloadApk;
+    private Button btnDownloadExe;
+    private String apkUrl = null;
+    private String exeUrl = null;
     private String iconB64 = "";
 
     private static class Resp {
@@ -179,17 +181,29 @@ public class MainActivity extends Activity {
         tvStatus.setText("준비됐어요. 입력 후 APK 만들기를 누르세요.");
         cardStatus.addView(tvStatus);
 
-        btnDownload = primaryButton("APK 다운로드");
-        btnDownload.setBackground(roundRect(COLOR_OK, COLOR_OK, 12));
-        btnDownload.setVisibility(View.GONE);
-        btnDownload.setOnClickListener(v -> {
-            if (downloadUrl != null) {
-                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(downloadUrl)));
+        btnDownloadApk = primaryButton("APK 다운로드 (안드로이드)");
+        btnDownloadApk.setBackground(roundRect(COLOR_OK, COLOR_OK, 12));
+        btnDownloadApk.setVisibility(View.GONE);
+        btnDownloadApk.setOnClickListener(v -> {
+            if (apkUrl != null) {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(apkUrl)));
             }
         });
         LinearLayout.LayoutParams dlLp = matchWrap();
         dlLp.topMargin = dp(12);
-        cardStatus.addView(btnDownload, dlLp);
+        cardStatus.addView(btnDownloadApk, dlLp);
+
+        btnDownloadExe = primaryButton("EXE 다운로드 (컴퓨터)");
+        btnDownloadExe.setBackground(roundRect(COLOR_PRIMARY_DARK, COLOR_PRIMARY_DARK, 12));
+        btnDownloadExe.setVisibility(View.GONE);
+        btnDownloadExe.setOnClickListener(v -> {
+            if (exeUrl != null) {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(exeUrl)));
+            }
+        });
+        LinearLayout.LayoutParams exeLp = matchWrap();
+        exeLp.topMargin = dp(8);
+        cardStatus.addView(btnDownloadExe, exeLp);
     }
 
     private void onBuild() {
@@ -216,8 +230,10 @@ public class MainActivity extends Activity {
         prefs.edit().putString("last_url", url).putString("last_name", name).apply();
 
         btnBuild.setEnabled(false);
-        btnDownload.setVisibility(View.GONE);
-        downloadUrl = null;
+        btnDownloadApk.setVisibility(View.GONE);
+        btnDownloadExe.setVisibility(View.GONE);
+        apkUrl = null;
+        exeUrl = null;
         setBusy(true);
         setStatus("빌드 요청을 보내는 중...", COLOR_TEXT);
 
@@ -248,7 +264,7 @@ public class MainActivity extends Activity {
                         continue;
                     }
                     if ("done".equals(state)) {
-                        done(j.optString("download"));
+                        done(j.optString("apk"), j.optString("exe"));
                         return;
                     }
                     fail("빌드에 실패했어요. (" + j.optString("conclusion") + ")\n" + j.optString("run_url"));
@@ -331,13 +347,16 @@ public class MainActivity extends Activity {
         return new Resp(code, text);
     }
 
-    private void done(String link) {
+    private void done(String apk, String exe) {
         runOnUiThread(() -> {
-            downloadUrl = link;
+            apkUrl = apk.isEmpty() ? null : apk;
+            exeUrl = exe.isEmpty() ? null : exe;
             setBusy(false);
             tvStatus.setTextColor(COLOR_OK);
-            tvStatus.setText("완료! 아래 버튼을 눌러 APK를 받으세요.");
-            btnDownload.setVisibility(View.VISIBLE);
+            tvStatus.setText("완료! 필요한 파일을 받으세요.\n"
+                    + "APK: 안드로이드 폰용 / EXE: Windows 컴퓨터용");
+            btnDownloadApk.setVisibility(apkUrl != null ? View.VISIBLE : View.GONE);
+            btnDownloadExe.setVisibility(exeUrl != null ? View.VISIBLE : View.GONE);
             btnBuild.setEnabled(true);
         });
     }

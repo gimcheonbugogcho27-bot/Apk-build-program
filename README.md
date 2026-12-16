@@ -32,3 +32,17 @@ python make_apk.py --url https://example.com --name "우리반 게시판"
 - 웹뷰 방식이라 웹사이트를 그대로 보여 줍니다. 카메라나 파일 저장 같은 기능은 제한될 수 있습니다.
 - 직접 운영하는 주소(학급 웹앱, 가게 안내 페이지 등)에 사용하시기를 권장합니다.
 - 폰에서 설치할 때 "알 수 없는 앱 설치 허용"을 켜야 합니다.
+
+## EXE (Windows 컴퓨터용) 만들기
+
+APK와 함께 Windows 실행 파일(.exe)도 만들 수 있습니다.
+
+- GitHub 자동 빌드(Actions)는 APK와 EXE를 둘 다 만들어 같은 릴리스에 올립니다.
+- 컴퓨터에서 직접 만들 때는 `make_exe.py`를 사용합니다. 필요한 것: .NET 8 SDK, `pip install pillow`
+
+```
+python make_exe.py --url https://example.com --name "우리반 게시판"
+```
+
+EXE는 Windows 10/11에서 실행됩니다. Microsoft Edge WebView2 런타임이 필요한데, 대부분의 Windows에는 이미 설치되어 있습니다.
+EXE 파일은 약 70MB입니다. .NET이 함께 들어 있어서 따로 설치할 필요가 없습니다.
