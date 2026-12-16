@@ -129,6 +129,7 @@ jobs:
         run: |
           TAG="build-${GITHUB_RUN_NUMBER}"
           gh release create "$TAG" out/app.apk out/app.exe \
+            --repo "$GITHUB_REPOSITORY" \
             --title "$INPUT_NAME ($TAG)" \
             --notes "원본 주소: $INPUT_URL"
           {
