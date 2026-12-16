@@ -21,6 +21,8 @@ import hashlib
 from pathlib import Path
 from urllib.parse import urlparse
 
+DENSITIES = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
+
 HERE = Path(__file__).resolve().parent
 TEMPLATE = HERE / "template"
 
@@ -44,7 +46,25 @@ def xml_escape(text: str) -> str:
             .replace(">", "&gt;").replace('"', "&quot;"))
 
 
-def build(url: str, name: str, out_dir: Path, sdk: str | None) -> Path:
+def write_icons(work: Path, icon_path: str | None) -> None:
+    """앱 아이콘(ic_launcher.png)을 화면 밀도별 크기로 만든다. 아이콘이 없으면 파란 기본 아이콘."""
+    from PIL import Image
+
+    if icon_path:
+        img = Image.open(icon_path).convert("RGBA")
+        w, h = img.size
+        side = min(w, h)
+        left, top = (w - side) // 2, (h - side) // 2
+        img = img.crop((left, top, left + side, top + side))
+    else:
+        img = Image.new("RGBA", (192, 192), (70, 120, 200, 255))
+    for density, px in DENSITIES.items():
+        out = work / "app/src/main/res" / f"mipmap-{density}"
+        out.mkdir(parents=True, exist_ok=True)
+        img.resize((px, px), Image.LANCZOS).save(out / "ic_launcher.png", format="PNG")
+
+
+def build(url: str, name: str, out_dir: Path, sdk: str | None, icon: str | None = None) -> Path:
     url = validate_url(url)
     app_id = make_app_id(url)
     safe_name = xml_escape(name.strip() or "웹앱")
@@ -73,6 +93,9 @@ def build(url: str, name: str, out_dir: Path, sdk: str | None) -> Path:
                     .replace("__APP_NAME__", safe_name)
                     .replace("__URL__", url))
         path.write_text(text, encoding="utf-8")
+
+    # 2-1) 앱 아이콘 만들기
+    write_icons(work, icon)
 
     # 3) SDK 위치 지정
     sdk_dir = sdk or os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT")
@@ -106,9 +129,10 @@ def main() -> None:
     parser.add_argument("--name", required=True, help="앱 이름 (예: 우리반 게시판)")
     parser.add_argument("--out", default=str(HERE / "결과"), help="APK를 저장할 폴더")
     parser.add_argument("--sdk", default=None, help="Android SDK 폴더 (선택)")
+    parser.add_argument("--icon", default=None, help="앱 아이콘 이미지 파일 (선택, 사진)")
     args = parser.parse_args()
 
-    target = build(args.url, args.name, Path(args.out), args.sdk)
+    target = build(args.url, args.name, Path(args.out), args.sdk, args.icon)
     print(f"[완료] APK 파일: {target}")
 
 

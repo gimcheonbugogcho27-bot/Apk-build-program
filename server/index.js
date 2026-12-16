@@ -46,7 +46,7 @@ function readBody(req) {
     let data = "";
     req.on("data", (c) => {
       data += c;
-      if (data.length > 10000) reject(new Error("요청이 너무 큽니다."));
+      if (data.length > 60000) reject(new Error("요청이 너무 큽니다."));
     });
     req.on("end", () => resolve(data));
     req.on("error", reject);
@@ -93,12 +93,14 @@ const server = http.createServer(async (req, res) => {
       const body = JSON.parse((await readBody(req)) || "{}");
       const url = String(body.url || "").trim();
       const name = String(body.app_name || "").trim().slice(0, 40) || "웹앱";
+      const icon = String(body.icon_b64 || "");
+      if (icon.length > 40000) return send(res, 400, { error: "아이콘 이미지가 너무 큽니다." });
       if (!validUrl(url)) return send(res, 400, { error: "https:// 로 시작하는 주소를 입력하세요." });
 
       const r = await fetch(`${API}/actions/workflows/${WORKFLOW}/dispatches`, {
         method: "POST",
         headers: ghHeaders(),
-        body: JSON.stringify({ ref: "main", inputs: { url, app_name: name } }),
+        body: JSON.stringify({ ref: "main", inputs: { url, app_name: name, icon_b64: icon } }),
       });
       if (r.status !== 204) {
         return send(res, 502, { error: `GitHub 빌드 요청 실패 (${r.status})` });

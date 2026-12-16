@@ -10,6 +10,10 @@ on:
         description: '앱 이름 (예: 우리반 게시판)'
         required: true
         default: '웹앱'
+      icon_b64:
+        description: '앱 아이콘 이미지(base64, 선택)'
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -20,6 +24,7 @@ jobs:
     env:
       INPUT_URL: ${{ github.event.inputs.url }}
       INPUT_NAME: ${{ github.event.inputs.app_name }}
+      INPUT_ICON: ${{ github.event.inputs.icon_b64 }}
     steps:
       - uses: actions/checkout@v4
 
@@ -38,8 +43,18 @@ jobs:
         with:
           gradle-version: '8.14.3'
 
+      - name: 아이콘 준비
+        run: |
+          pip install -q pillow
+          if [ -n "$INPUT_ICON" ]; then
+            echo "$INPUT_ICON" | base64 -d > "$RUNNER_TEMP/icon.png"
+            echo "ICON_ARG=--icon $RUNNER_TEMP/icon.png" >> "$GITHUB_ENV"
+          else
+            echo "ICON_ARG=" >> "$GITHUB_ENV"
+          fi
+
       - name: APK 만들기
-        run: python3 make_apk.py --url "$INPUT_URL" --name "$INPUT_NAME" --out "$GITHUB_WORKSPACE/결과"
+        run: python3 make_apk.py --url "$INPUT_URL" --name "$INPUT_NAME" $ICON_ARG --out "$GITHUB_WORKSPACE/결과"
 
       - name: 릴리스로 올리기 (다운로드 링크 생성)
         env:
