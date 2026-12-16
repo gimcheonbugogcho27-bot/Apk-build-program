@@ -4,7 +4,10 @@ import android.app.Activity;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.os.Bundle;
+import android.util.Base64;
 import android.text.InputType;
 import android.view.View;
 import android.widget.Button;
@@ -21,6 +24,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 
 /**
@@ -40,6 +44,9 @@ public class MainActivity extends Activity {
     private Button btnBuild;
     private Button btnDownload;
     private String downloadUrl = null;
+    private String iconB64 = "";
+    private TextView tvIcon;
+    private static final int REQ_PICK_ICON = 1;
 
     private static class Resp {
         final int code;
@@ -78,6 +85,19 @@ public class MainActivity extends Activity {
         root.addView(label("앱 이름"));
         etName = input("예: 우리반 게시판", InputType.TYPE_CLASS_TEXT);
         root.addView(etName);
+
+        root.addView(label("앱 아이콘 (선택)"));
+        Button btnIcon = new Button(this);
+        btnIcon.setText("사진에서 아이콘 고르기");
+        btnIcon.setOnClickListener(v -> {
+            Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
+            pick.setType("image/*");
+            startActivityForResult(pick, REQ_PICK_ICON);
+        });
+        root.addView(btnIcon);
+        tvIcon = new TextView(this);
+        tvIcon.setText("아이콘: 없음 (기본 아이콘 사용)");
+        root.addView(tvIcon);
 
         btnBuild = new Button(this);
         btnBuild.setText("APK 만들기");
@@ -130,7 +150,10 @@ public class MainActivity extends Activity {
 
         new Thread(() -> {
             try {
-                JSONObject body = new JSONObject().put("url", url).put("app_name", name);
+                JSONObject body = new JSONObject()
+                        .put("url", url)
+                        .put("app_name", name)
+                        .put("icon_b64", iconB64);
                 Resp r = http("POST", RELAY + "/api/build", password, body.toString());
                 if (r.code != 202) {
                     fail(errorText(r));
@@ -163,6 +186,31 @@ public class MainActivity extends Activity {
                 fail("오류: " + e.getMessage());
             }
         }).start();
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQ_PICK_ICON || resultCode != RESULT_OK || data == null || data.getData() == null) {
+            return;
+        }
+        try (InputStream in = getContentResolver().openInputStream(data.getData())) {
+            Bitmap src = BitmapFactory.decodeStream(in);
+            if (src == null) {
+                toast("이미지를 읽을 수 없습니다.");
+                return;
+            }
+            int side = Math.min(src.getWidth(), src.getHeight());
+            Bitmap square = Bitmap.createBitmap(src,
+                    (src.getWidth() - side) / 2, (src.getHeight() - side) / 2, side, side);
+            Bitmap small = Bitmap.createScaledBitmap(square, 128, 128, true);
+            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+            small.compress(Bitmap.CompressFormat.JPEG, 85, bo);
+            iconB64 = Base64.encodeToString(bo.toByteArray(), Base64.NO_WRAP);
+            tvIcon.setText("아이콘: 선택됨");
+        } catch (Exception e) {
+            toast("아이콘 불러오기 실패: " + e.getMessage());
+        }
     }
 
     private String errorText(Resp r) {
