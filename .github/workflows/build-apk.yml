@@ -68,6 +68,7 @@ jobs:
   exe:
     runs-on: windows-latest
     env:
+      PYTHONUTF8: '1'
       INPUT_URL: ${{ github.event.inputs.url }}
       INPUT_NAME: ${{ github.event.inputs.app_name }}
       INPUT_ICON: ${{ github.event.inputs.icon_b64 }}

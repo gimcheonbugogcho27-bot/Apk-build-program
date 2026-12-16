@@ -98,6 +98,8 @@ def build(url: str, name: str, out_dir: Path, icon: str | None) -> Path:
 
 
 def main() -> None:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description="주소를 넣으면 Windows 실행 파일(.exe)을 만들어 줍니다.")
     parser.add_argument("--url", required=True, help="웹사이트 주소 (https://...)")
     parser.add_argument("--name", required=True, help="앱 이름 (예: 우리반 게시판)")
